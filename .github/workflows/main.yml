@@ -1,0 +1,28 @@
+name: Node.js CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test Node.js application
+    uses: ./.github/workflows/reusable-test.yml
+
+  publish:
+    name: Build and push Docker image
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/reusable-docker-publish.yml
+    with:
+      image_name: nodejs-demo-app
+      image_tag: ${{ github.sha }}
+    secrets:
+      dockerhub_username: ${{ secrets.DOCKERHUB_USERNAME }}
+      dockerhub_token: ${{ secrets.DOCKERHUB_TOKEN }}
