@@ -1,70 +1,96 @@
-# Node.js CI/CD Pipeline with GitHub Actions and Docker Hub
+# Node.js CI/CD Pipeline using GitHub Actions and Docker
 
-## 1. Project overview
+## 1. Project Overview
 
-This project demonstrates a CI/CD workflow for a sample Node.js HTTP application. GitHub Actions runs automated tests on pushes and pull requests targeting `main`. After tests pass on a push to `main`, a reusable workflow builds a Docker image and publishes it to Docker Hub.
+This project demonstrates the implementation of an automated CI/CD pipeline for a Node.js application using **GitHub Actions, Docker, and Docker Hub**.
 
-**Pipeline:** GitHub push / pull request → GitHub Actions → test → Docker build → Docker Hub push.
+Whenever code is pushed to the `main` branch, GitHub Actions automatically executes the application tests, builds a Docker image, and publishes the image to Docker Hub.
 
-> This project publishes a container image to Docker Hub. It does not deploy the running container to a hosting server or cloud platform.
+The objective is to automate the application testing and Docker image delivery process without manually executing each step.
 
-## 2. Architecture
+### Technologies Used
+
+| Technology | Purpose |
+|---|---|
+| Node.js | Runs the application |
+| npm | Executes application commands and tests |
+| Git | Version control |
+| GitHub | Source code repository |
+| GitHub Actions | CI/CD automation |
+| Docker | Containerizes the application |
+| Docker Hub | Stores Docker images |
+| YAML | Defines the CI/CD workflow |
+| Shell | Executes local automation commands |
+
+## 2. Architecture and Workflow
 
 ```text
 Developer
    |
-   | git push
+   | 1. Writes / modifies application code
    v
-GitHub repository (main)
+Git Repository
+   |
+   | 2. Git push to main
+   v
+GitHub Repository
+   |
+   | 3. Triggers GitHub Actions
+   v
+GitHub Actions Workflow
    |
    v
-.github/workflows/main.yml
+Test Job
    |
-   +----> reusable-test.yml
-   |          |
-   |          +--> Checkout --> Set up Node.js --> npm test
+   |-- Checkout source code
+   |-- Set up Node.js
+   |-- Install dependencies (if required)
+   |-- Run automated tests
    |
-   +----> reusable-docker-publish.yml (only after tests pass,
-              and only for pushes to main)
-              |
-              +--> Checkout
-              +--> Docker Buildx
-              +--> Docker Hub login (GitHub Secrets)
-              +--> Build image
-              +--> Push SHA tag and latest tag
-                         |
-                         v
-                 Docker Hub repository
+   v
+Tests Passed?
+   |
+   v
+Docker Image Build
+   |
+   |-- Build Docker image
+   |-- Authenticate with Docker Hub
+   |-- Tag image
+   |
+   v
+Push Image to Docker Hub
+   |
+   |-- Commit SHA tag
+   |-- latest tag
+   |
+   v
+Docker Hub Repository
 ```
 
-## 3. Technology stack
+**Pipeline behaviour:**
 
-| Technology | Purpose |
-|---|---|
-| Node.js 22 | Runs the sample HTTP application |
-| Node.js built-in test runner | Runs automated tests |
-| Git and GitHub | Version control and source repository |
-| GitHub Actions | CI/CD automation |
-| YAML | Defines workflow and reusable workflow jobs |
-| Docker | Packages the application into an image |
-| Docker Hub | Stores the published image |
-| Shell | Optional local CI helper script |
+- Push to `main`: Runs tests and publishes the Docker image if tests pass.
+- Pull request to `main`: Runs tests only.
+- Manual workflow dispatch: Runs the workflow; image publishing is restricted to pushes to `main`.
 
-## 4. Repository structure
+## 3. Project Structure
 
 ```text
 nodejs-demo-app/
+│
 ├── .github/
 │   └── workflows/
-│       ├── main.yml
-│       ├── reusable-test.yml
-│       └── reusable-docker-publish.yml
+│       └── main.yml
+│
 ├── scripts/
 │   └── local-ci.sh
+│
 ├── src/
 │   └── server.js
+│
 ├── test/
 │   └── server.test.js
+│
 ├── .dockerignore
 ├── .gitignore
 ├── Dockerfile
@@ -72,128 +98,417 @@ nodejs-demo-app/
 └── README.md
 ```
 
-## 5. Run the application locally
+### Important Files
 
-Prerequisites: Node.js 22+ and npm.
+| File | Description |
+|---|---|
+| `src/server.js` | Contains the Node.js HTTP server application. |
+| `test/server.test.js` | Contains automated tests for the application. |
+| `package.json` | Defines project metadata, Node.js requirements, and npm scripts. |
+| `Dockerfile` | Contains instructions to build the Docker image. |
+| `.dockerignore` | Excludes unnecessary files from the Docker build context. |
+| `.gitignore` | Specifies files Git should not track. |
+| `.github/workflows/main.yml` | Defines the complete GitHub Actions CI/CD pipeline. |
+| `scripts/local-ci.sh` | Provides a helper script for local CI checks. |
+
+## 4. Application Details
+
+The project contains a simple Node.js HTTP server with two endpoints.
+
+| Endpoint | Purpose |
+|---|---|
+| `/` | Returns the application welcome message. |
+| `/health` | Returns the application health status. |
+
+### Run the Application Locally
+
+Open the terminal in the project root directory.
+
+Start the application:
 
 ```bash
-node --version
-npm --version
 npm start
 ```
 
-Open `http://localhost:3000/`. The health endpoint is `http://localhost:3000/health`.
+Expected output:
 
-Run tests:
+```text
+Server listening on port 3000
+```
+
+Open the following URLs in your browser:
+
+**Home endpoint**
+
+```text
+http://localhost:3000/
+```
+
+Expected response:
+
+```json
+{
+  "message": "Hello from the Node.js CI/CD demo!",
+  "service": "nodejs-demo-app"
+}
+```
+
+**Health endpoint**
+
+```text
+http://localhost:3000/health
+```
+
+Expected response:
+
+```json
+{
+  "status": "ok"
+}
+```
+
+Stop the application using:
+
+```text
+Ctrl + C
+```
+
+## 5. Execute Automated Tests
+
+The project uses Node.js's built-in test runner.
+
+Execute:
 
 ```bash
 npm test
 ```
 
-## 6. Build and run with Docker locally
+The tests verify that the application endpoints return the expected responses.
 
-Build the image:
+Expected result:
+
+```text
+tests 2
+pass 2
+fail 0
+```
+
+The exact output formatting may vary.
+
+## 6. Docker Containerization
+
+The application is packaged into a Docker image using the `Dockerfile`.
+
+### Dockerfile
+
+```dockerfile
+FROM node:22-alpine
+
+ENV NODE_ENV=production
+WORKDIR /app
+
+COPY --chown=node:node package.json ./
+COPY --chown=node:node src ./src
+
+USER node
+EXPOSE 3000
+
+CMD ["node", "src/server.js"]
+```
+
+### Dockerfile Instructions
+
+| Instruction | Purpose |
+|---|---|
+| `FROM` | Selects the Node.js base image. |
+| `ENV` | Sets the environment variable. |
+| `WORKDIR` | Sets the working directory inside the image. |
+| `COPY` | Copies application files into the image. |
+| `USER` | Runs the application as a non-root user. |
+| `EXPOSE` | Documents the application port. |
+| `CMD` | Defines the application startup command. |
+
+### Build the Docker Image
+
+Execute from the project root:
 
 ```bash
 docker build -t nodejs-demo-app:local .
 ```
 
-Run the container:
+Verify that the image has been created:
 
 ```bash
-docker run --rm -p 3000:3000 nodejs-demo-app:local
+docker images
 ```
 
-Test it in another terminal:
+### Run the Docker Container
 
 ```bash
-curl http://localhost:3000/
-curl http://localhost:3000/health
+docker run -d --name nodejs-container -p 3000:3000 nodejs-demo-app:local
 ```
 
-## 7. Configure GitHub and Docker Hub
+Verify the running container:
 
-1. Create a Docker Hub account and create a repository named `nodejs-demo-app`.
-2. Create a Docker Hub access token with the permissions needed to push images.
-3. Push this project to a GitHub repository. The default branch should be `main`.
-4. In GitHub, open **Settings → Secrets and variables → Actions**.
-5. Add these repository secrets:
+```bash
+docker ps
+```
 
-| Secret name | Value |
+Access the application:
+
+```text
+http://localhost:3000/
+```
+
+Stop and remove the container:
+
+```bash
+docker stop nodejs-container
+docker rm nodejs-container
+```
+
+## 7. GitHub Repository Setup and Source Code Management
+
+Create a GitHub repository named:
+
+```text
+nodejs-demo-app
+```
+
+Initialize Git in the project directory:
+
+```bash
+git init
+```
+
+Check the repository status:
+
+```bash
+git status
+```
+
+Stage the project files:
+
+```bash
+git add .
+```
+
+Commit the changes:
+
+```bash
+git commit -m "Initial commit - Node.js CI/CD project"
+```
+
+Set the main branch:
+
+```bash
+git branch -M main
+```
+
+Connect the local repository to GitHub:
+
+```bash
+git remote add origin https://github.com/USERNAME/nodejs-demo-app.git
+```
+
+Replace `USERNAME` with your GitHub username.
+
+Push the source code:
+
+```bash
+git push -u origin main
+```
+
+The source code and GitHub Actions workflow are now available in the remote repository.
+
+## 8. Docker Hub Configuration
+
+Create a Docker Hub repository named:
+
+```text
+nodejs-demo-app
+```
+
+The image will be published using the following naming convention:
+
+```text
+DOCKERHUB_USERNAME/nodejs-demo-app
+```
+
+Generate a Docker Hub Personal Access Token with **Read & Write** permissions.
+
+Do not use your Docker Hub account password in the workflow.
+
+## 9. Configure GitHub Secrets
+
+GitHub Actions requires Docker Hub credentials to authenticate and publish images.
+
+Navigate to:
+
+`GitHub Repository → Settings → Secrets and variables → Actions`
+
+Create the following repository secrets:
+
+| Secret Name | Value |
 |---|---|
 | `DOCKERHUB_USERNAME` | Your Docker Hub username |
-| `DOCKERHUB_TOKEN` | Docker Hub access token (not your account password) |
+| `DOCKERHUB_TOKEN` | Your Docker Hub access token |
 
-Never put credentials directly in YAML, source code, or the Dockerfile.
+These credentials are accessed securely by the GitHub Actions workflow.
 
-## 8. GitHub Actions workflow
+Never hardcode credentials in the YAML file or commit them to the repository.
 
-The entry-point workflow is `.github/workflows/main.yml`.
+## 10. GitHub Actions CI/CD Pipeline
 
-- `push` to `main`: runs tests, then builds and pushes the image if tests pass.
-- `pull_request` targeting `main`: runs tests, but does not publish an image.
-- `workflow_dispatch`: allows a manual run from the Actions tab. Publishing is still restricted to a push event on `main`.
+The complete pipeline is defined in:
 
-The workflow calls two reusable workflows:
+```text
+.github/workflows/main.yml
+```
 
-- `reusable-test.yml`: checks out the code, configures Node.js, and runs `npm test`.
-- `reusable-docker-publish.yml`: logs in to Docker Hub using secrets, builds the image, and pushes it.
+The workflow contains two jobs:
+
+### Job 1: Test Node.js Application
+
+This job:
+
+1. Checks out the source code.
+2. Sets up the required Node.js version.
+3. Executes automated tests using `npm test`.
+
+The Docker publishing job will not run unless this job succeeds.
+
+### Job 2: Build and Push Docker Image
+
+This job:
+
+1. Checks out the source code.
+2. Sets up Docker Buildx.
+3. Authenticates with Docker Hub using GitHub Secrets.
+4. Builds the Docker image.
+5. Publishes the image to Docker Hub.
 
 The image is published with two tags:
 
+| Tag | Purpose |
+|---|---|
+| Commit SHA | Identifies the exact source-code commit used to build the image. |
+| `latest` | Identifies the latest image published by this workflow. |
+
+### Workflow Execution Conditions
+
+| Event | Test Job | Docker Publish Job |
+|---|---|---|
+| Push to `main` | Yes | Yes, if tests pass |
+| Pull request to `main` | Yes | No |
+| Manual dispatch | Yes | No |
+
+**Important:** This project automates testing and Docker image publishing. It does not deploy the application to a live server or production environment.
+
+## 11. Execute the Complete CI/CD Pipeline
+
+After configuring the workflow and GitHub Secrets, make a change to the application.
+
+For example, update the welcome message in:
+
 ```text
-<dockerhub-username>/nodejs-demo-app:<full-commit-sha>
-<dockerhub-username>/nodejs-demo-app:latest
+src/server.js
 ```
 
-The commit-SHA tag makes each published build identifiable and traceable.
-
-## 9. Verify the pipeline
-
-1. Commit and push a change to the `main` branch.
-2. Open the GitHub repository's **Actions** tab.
-3. Open the `Node.js CI/CD` workflow run.
-4. Confirm the test job succeeds.
-5. Confirm the Docker publish job succeeds.
-6. Open Docker Hub and verify the `nodejs-demo-app` repository has the new SHA and `latest` tags.
-
-If tests fail, the publish job is skipped because it depends on the test job.
-
-## 10. Optional local CI helper
-
-On Linux, macOS, or Git Bash with Docker available:
+Save the file and execute:
 
 ```bash
-chmod +x scripts/local-ci.sh
-./scripts/local-ci.sh
+git status
+git add .
+git commit -m "Updated application message"
+git push
 ```
 
-This runs the tests and builds a local Docker image. It does not push to Docker Hub.
+### Monitor the Pipeline
 
-## 11. Troubleshooting
+Navigate to:
 
-| Problem | What to check |
-|---|---|
-| Tests fail | Review the test output and application changes |
-| Docker Hub login fails | Check the username and access token repository secrets |
-| Push is denied | Confirm the Docker Hub repository exists and the token can push |
-| Workflow does not run | Check `.github/workflows/`, branch name, YAML syntax, and Actions settings |
-| Image is not published for a PR | Expected: publishing is restricted to pushes on `main` |
+`GitHub Repository → Actions`
 
-## 12. Interview questions
+Open the latest workflow execution.
 
-1. What is CI/CD?
-2. How do GitHub Actions work?
-3. What are GitHub Actions runners?
-4. What is the difference between jobs and steps?
-5. How are secrets secured in GitHub Actions?
-6. How should deployment or pipeline errors be handled?
-7. Explain the Docker build-and-push workflow.
-8. How can you test a CI/CD pipeline locally?
-9. Why use reusable workflows?
+Verify that both jobs complete successfully:
 
-## 13. Project outcome
+**Job 1: Test Node.js Application**
 
-The project demonstrates automated testing and Docker image publishing using GitHub Actions. It uses reusable YAML workflow definitions to separate testing from image publishing and make the pipeline easier to reuse in similar repositories.
+- Checkout source code
+- Set up Node.js
+- Run automated tests
 
-**Scope:** Continuous Integration + container image delivery to Docker Hub. Running the image in a production environment is a separate deployment stage and is not included here.
+**Job 2: Build and Push Docker Image**
+
+- Checkout source code
+- Set up Docker Buildx
+- Log in to Docker Hub
+- Build Docker image
+- Push Docker image
+
+## 12. Verify the Published Docker Image
+
+Open Docker Hub and navigate to:
+
+`Repositories → nodejs-demo-app → Tags`
+
+You should find:
+
+```text
+latest
+<commit-sha>
+```
+
+The image has now been successfully published.
+
+### Pull the Published Image
+
+Replace `DOCKERHUB_USERNAME` with your Docker Hub username.
+
+```bash
+docker pull DOCKERHUB_USERNAME/nodejs-demo-app:latest
+```
+
+### Run the Published Image
+
+```bash
+docker run -d --name nodejs-demo-container -p 3000:3000 DOCKERHUB_USERNAME/nodejs-demo-app:latest
+```
+
+Access the application:
+
+```text
+http://localhost:3000/
+```
+
+You should see the updated application message.
+
+Stop and remove the container:
+
+```bash
+docker stop nodejs-demo-container
+docker rm nodejs-demo-container
+```
+
+## 13. Key DevOps Concepts Demonstrated
+
+Through this project, the following concepts are implemented:
+
+- Source Code Management using Git and GitHub.
+- Continuous Integration using GitHub Actions.
+- Automated application testing.
+- Containerization using Docker.
+- Docker image creation and tagging.
+- Docker Hub authentication.
+- Secure credential management using GitHub Secrets.
+- Automated Docker image publishing.
+- CI/CD workflow orchestration using YAML.
+- Job dependencies and conditional execution.
+
+## 14. Final Project Outcome
+
+The completed project demonstrates an automated workflow in which a developer pushes application code to GitHub, GitHub Actions runs the automated tests, builds a Docker image, and publishes the image to Docker Hub when the required conditions are satisfied.
+
+**Result:** A working Node.js application with automated testing and Docker image publishing through GitHub Actions.
